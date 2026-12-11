@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Allocations</title>
+  <style>
+/* Base */
+body { font-family: system-ui, Arial, sans-serif; line-height: 1.45; margin: 20px; }
+.muted { color: #666; }
+pre { background: #f7f7f7; padding: 10px; border-radius: 6px; overflow: auto; }
+.center {
+  margin-left: auto;
+  margin-right: auto;
+}
+
+/* Step 1 (rankings) */
+.agents { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+.agent { border: 1px solid #ddd; border-radius: 6px; padding: 10px; min-width: 220px; }
+.agent h2 { font-size: 1rem; margin: 0 0 8px; }
+.rank { display: grid; grid-template-columns: 80px 1fr; gap: 8px; margin: 6px 0; }
+.controls { margin-top: 12px; display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* Step 2 (comparisons) */
+
+/* 1) Keep the whole Step 2 area left-aligned; do not center or auto-margin it */
+#step2 {
+  margin-top: 24px;
+  /* No margin-inline:auto here (that would center the block) */
+}
+
+.step2-controls { margin-top: 12px; display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* Step 2 buttons bar already exists; give the toggle a little margin */
+.step2-controls .inline-toggle {
+  margin-right: 12px;
+}
+
+/* 2) Grid of forms:
+      - Use fixed track width so columns don't stretch
+      - Left-justify the grid so leftover space stays on the RIGHT
+      - Adjust 360px to taste (e.g., 340–420px)
+*/
+.comparison-forms {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 440px); /* fixed column width */
+  justify-content: start;                          /* keep the whole block left-aligned */
+  gap: 16px;                                       /* reasonable space between columns */
+}
+
+/* 3) Individual form card (unchanged aesthetic) */
+.comparison-form {
+  border: 1px solid #ddd;
+  border-radius: 6px;
+  padding: 12px;
+}
+
+/* Section headers inside each form */
+.comparison-form h3 {
+  font-size: 1rem;
+  margin: 0 0 8px;
+}
+.span-header {
+  font-weight: 600;
+  margin-top: 8px;
+  margin-bottom: 4px;
+}
+
+/* 4) Each comparison row: label on the left, select snug on the right.
+      Using flex keeps the select close to the "(a, c) vs (b, d)" label.
+*/
+.comparison-form .comparison-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px; /* reduce to 6px if you want it even tighter */
+}
+
+/* Label wraps instead of pushing the select far away */
+.comparison-form .comparison-row label {
+  flex: 1 1 auto;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  margin: 0;
+}
+
+/* Let inline <code> wrap; otherwise long pair labels can force wide rows */
+.comparison-form .comparison-row label code {
+  background: #f3f3f3;
+  padding: 0 4px;
+  border-radius: 4px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+/* Dropdown stays compact and right-aligned */
+.comparison-form .comparison-row select {
+  flex: 0 0 auto;
+  width: auto;        /* intrinsic width */
+  min-width: 10ch;    /* small floor so it doesn't jitter */
+  max-width: 220px;   /* optional cap */
+}
+
+/* Highlight for "additional necessary" rows (unchanged) */
+.comparison-row.needed {
+  background: #fff9e6;
+  border-left: 4px solid #f2b807;
+  padding-left: 8px;
+}
+
+/* Final orderings (N columns) — no full-width stretch */
+.final-grid {
+  margin-top: 16px;
+  display: grid;
+  gap: 16px;
+  justify-content: start;          /* keep the grid left-aligned */
+  /* optional: align-items: start; */
+}
+
+/* Tunable card width for each agent card (adjust 340–400px to taste) */
+:root { --final-card-w: 440px; }
+
+/* Each columns-N class uses fixed-width tracks so they don't stretch */
+.final-grid.columns-1 { grid-template-columns: var(--final-card-w); }
+.final-grid.columns-2 { grid-template-columns: repeat(2, var(--final-card-w)); }
+.final-grid.columns-3 { grid-template-columns: repeat(3, var(--final-card-w)); }
+.final-grid.columns-4 { grid-template-columns: repeat(4, var(--final-card-w)); }
+.final-grid.columns-5 { grid-template-columns: repeat(5, var(--final-card-w)); }
+.final-grid.columns-6 { grid-template-columns: repeat(6, var(--final-card-w)); }
+
+/* Make both sub-columns in the agent card share space and wrap safely */
+.two-col {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.list-box { border: 1px solid #eee; border-radius: 6px; padding: 8px; max-height: 360px; overflow: auto; }
+.list-box h4 { margin: 0 0 6px; font-size: 0.95rem; }
+.plain-list { list-style: none; padding: 0; margin: 0; }
+.plain-list li { padding: 2px 0; }
+
+/* Pair rows: label on the left, compact score on the right (matches Borda row feel) */
+.pair-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* Let the pair label wrap; prevents the column from stretching */
+.pair-line > span:first-child {
+  flex: 1 1 auto;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+/* Keep scores compact and aligned, similar to Borda tags */
+.pair-line .score {
+  flex: 0 0 auto;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  min-width: 2.5ch; /* stable width for 1–3 digit numbers */
+}
+
+/* Highlight rows for “additional necessary” comparisons */
+.comparison-row.needed {
+  background: #fff9e6;             /* soft yellow */
+  border-left: 4px solid #f2b807;  /* amber accent */
+  padding-left: 8px;
+}
+
+/* Badges (if you use them) */
+.badge {
+  display: inline-block;
+  padding: 2px 6px;
+  border-radius: 10px;
+  font-size: 0.75rem;
+  background: #f2f2f2;
+  color: #333;
+  margin-left: 6px;
+}
+.badge.ok { background: #e8f6ee; color: #0a7a0a; }       /* satisfied */
+.badge.warn { background: #fff3cd; color: #8a6d3b; }     /* needs comparison */
+.badge.err { background: #fdecea; color: #a94442; }      /* impossible/inconsistent */
+
+#response h2 { margin-top: 8px; }
+
+/* Optional: a slightly tighter layout on small screens */
+@media (max-width: 600px) {
+  .comparison-forms { grid-template-columns: 1fr; }
+  .comparison-form .comparison-row { gap: 6px; }
+  .pair-line { gap: 6px; }
+}
+
+  </style>
+</head>
+<body>
+
+    <h1 style="text-align: center; font-size: 50px;">
+        Efficient Allocation with Ordinal Preference Intensities
+    </h1>
+    <p style="text-align: center;"><font size="6">
+        Demo app to accompany the journal submission 
+        of the paper by that title</font> 
+    </p>
+
+<table class="center">
+
+<tr>
+<td style="width: 220pt; height: 20pt; text-align: right">App design <br/> <font size="2">(including intensity elicitation &amp; <br/> extended RP algorithms)</font>:</td>
+<td style="width: 20pt"> </td>
+<td style="width: 200pt; height: 20pt;">Georgios Gerasimou <br/> <br/> <br/>  </td>
+</tr>
+
+<tr>
+<td style="width: 180pt; height: 20pt; text-align: right">Coding:</td>
+<td style="width: 20pt"> </td>
+<td style="width: 200pt; height: 20pt;">Microsoft Copilot, powered by<br/>  OpenAI GPT-5.6-Sol <br/><font size="2">(provided by the University of Glasgow)</font> </td>
+</tr>
+
+</table>
+
+
+
+    <p style="text-align: center;"><font size="5">
+        December 2026</font>
+    </p>
+    
+</br>
+
+    <p style="text-align: center;"><font size="5">
+        Note: In Steps 1 &amp; 2 you can enter the preference rankings and preference-intensity information directly or click on the <em>"Randomize"</em> buttons to generate them.</font>
+    </p>
+
+<br/>
+
+    <h2>Step 1: Enter the number of agents/items &amp; elicit preference rankings</h2>
+  <form id="itemForm">
+    <label for="itemNumber">Number of agents &amp; items in the allocation problem: </label>    
+    <input id="itemNumber" type="number" min="3" max="6" style="width: 2em" required />
+    <input type="submit" value="Submit" />
+  </form>
+
+  <p id="response" class="muted"></p>
+
+  <!-- Step 1: Ranking UI -->
+  <div id="rankUI"></div>
+
+  <!-- Step 2: Same‑distance comparisons -->
+  <div id="step2"></div>
+
+  <!-- Preference & intensity summaries / output -->
+  <div id="resultsElicit"></div>
+
+  <script src="elicit.js"></script>
+  <script src="allocate.js"></script>
+
+</body>
+</html>
